@@ -1,0 +1,81 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function callerUserDoc() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function callerRole() {
+      return get(callerUserDoc()).data.role;
+    }
+
+    function callerActive() {
+      return get(callerUserDoc()).data.active == true;
+    }
+
+    function isOwner() {
+      return signedIn() && callerActive() && (callerRole() == 'owner' || callerRole() == 'admin');
+    }
+
+    function isServant() {
+      return signedIn() && callerActive() && callerRole() == 'servant';
+    }
+
+    function isOwnerOrServant() {
+      return isOwner() || isServant();
+    }
+
+    function isFirstOwnerBootstrap(uid) {
+      return signedIn()
+        && request.auth.uid == uid
+        && request.auth.token.email == 'shahbazfareedchishti@gmail.com'
+        && request.resource.data.uid == uid
+        && request.resource.data.email == 'shahbazfareedchishti@gmail.com'
+        && request.resource.data.role == 'owner'
+        && request.resource.data.active == true;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if isFirstOwnerBootstrap(uid);
+      allow update, delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /farms/{farmId} {
+      allow read: if isOwnerOrServant();
+      allow create, update, delete: if isOwner();
+
+      match /cattleGroups/{docId} {
+        allow read: if isOwnerOrServant();
+        allow write: if isOwner();
+      }
+
+      match /feedItems/{docId} {
+        allow read: if isOwnerOrServant();
+        allow write: if isOwner();
+      }
+
+      match /clients/{docId} {
+        allow read: if isOwnerOrServant();
+        allow write: if isOwner();
+      }
+
+      match /feedLogs/{docId} {
+        allow read: if isOwner();
+        allow create: if isOwnerOrServant();
+        allow update, delete: if isOwner();
+      }
+
+      match /milkLogs/{docId} {
+        allow read: if isOwner();
+        allow create: if isOwnerOrServant();
+        allow update, delete: if isOwner();
+      }
+    }
+  }
+}
